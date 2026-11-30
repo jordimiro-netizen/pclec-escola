@@ -227,41 +227,18 @@ function showPupil(p){
  if(available){const refresh=()=>{const r=getResponse(p[0],app);$('pupilstate').textContent=r?'Ja hi ha respostes registrades: '+responseStatus(p[0],app):'Pendent de realitzar';$('pupilstart').disabled=!!r};$('pupilstart').onclick=()=>{if(getResponse(p[0],app))return;assigned.started=true;if(!saveAssignments()){alert('No s’ha pogut desar l’inici de la prova.');return}location.href='prova.html?alumne='+encodeURIComponent(p[0])+'&aplicacio='+encodeURIComponent(app)+'&model='+encodeURIComponent(test[0])};refresh()}
 }
 function showCorrections(){
- $('adminmain').innerHTML=`<h2>Correcció de proves</h2>
- <div class="correction-filters"><select id="correctionlevel" aria-label="Nivell"><option value="">Nivell</option>${['2P','3P','4P','5P','6P'].map(v=>`<option value="${v}">${v}</option>`).join('')}</select>
- <select id="correctiongroup" aria-label="Grup"><option value="">Grup</option><option value="A">A</option><option value="B">B</option></select></div>
- <div id="correctionlist" aria-live="polite"></div>`;
- const render=()=>{
-  const level=$('correctionlevel').value,group=$('correctiongroup').value;
-  if(!level||!group){$('correctionlist').innerHTML='';return}
-  const found=Object.entries(getResponses()).map(([id,r])=>({id,r,pupil:pupils.find(p=>id.startsWith(p[0]+'_'))})).filter(({pupil,r})=>pupil&&pupil[5]===level&&pupil[6]===group&&!r.confirmedAt);
-  if(!found.length){$('correctionlist').innerHTML='<p class="muted">No hi ha proves pendents de correcció per a aquest nivell i grup.</p>';return}
-  $('correctionlist').innerHTML=found.map(({id,pupil,r})=>{const m=PCLEC_MODELS[r.model||'149389'];return `<div class="panel" data-correction-panel="${escapeHtml(id)}"><h3>${escapeHtml(pupil[1]+' '+pupil[2])} · Aplicació ${escapeHtml(r.application)}</h3><p>${escapeHtml(m?.name||'Model desconegut')} · ${escapeHtml(responseStatus(pupil[0],r.application))}</p>${responseQuestions(r).filter(q=>q.type==='open').map(q=>`<p><strong>${escapeHtml(q.title)}</strong></p><blockquote>${escapeHtml(r.answers?.[q.key]||'Sense resposta')}</blockquote><label>Puntuació: <select data-correction="${escapeHtml(q.key)}" data-id="${escapeHtml(id)}"><option value="" ${r.corrections?.[q.key]==null?'selected':''}>Pendent</option><option value="0" ${r.corrections?.[q.key]===0?'selected':''}>0 punts</option><option value="1" ${r.corrections?.[q.key]===1?'selected':''}>1 punt</option></select></label><p class="hint">Referència provisional: ${escapeHtml(q.reference)}</p>`).join('')}<div class="correction-actions"><button data-save="${escapeHtml(id)}">CONFIRMAR I DESAR</button><button data-next="${escapeHtml(id)}">Següent alumne</button><button data-results>Veure resultats</button></div><p class="correction-feedback" role="status"></p></div>`}).join('');
-  const panels=[...document.querySelectorAll('[data-correction-panel]')];
-  const complete=r=>!!r&&responseQuestions(r).length>0&&responseQuestions(r).filter(q=>q.type==='open').every(q=>[0,1].includes(r.corrections?.[q.key]));
-  panels.forEach(panel=>{
-   const id=panel.dataset.correctionPanel, feedback=panel.querySelector('.correction-feedback');
-   function confirmSaved(){const all=getResponses();if(!complete(all[id])){feedback.textContent='Encara hi ha preguntes pendents de correcció.';return false}all[id].confirmedAt=new Date().toISOString();if(!putResponses(all)){feedback.textContent='No s’ha pogut desar la correcció.';return false}return true}
-   panel.querySelector('[data-save]').onclick=()=>{if(confirmSaved()){render();$('correctionlist').insertAdjacentHTML('afterbegin','<p role="status" class="correction-feedback">Correcció confirmada i desada correctament.</p>')}};
-   panel.querySelector('[data-next]').onclick=()=>{if(!confirmSaved())return;render();const next=document.querySelector('[data-correction-panel]');if(next){next.scrollIntoView({behavior:'smooth',block:'start'});next.querySelector('select')?.focus()}else $('correctionlist').insertAdjacentHTML('afterbegin','<p role="status" class="correction-feedback">Correcció desada. No queden proves pendents en aquest grup.</p>')};
-   panel.querySelector('[data-results]').onclick=()=>{if(confirmSaved())showSection(4)};
-  });
-  const saved=getResponses();
-  document.querySelectorAll('[data-correction]').forEach(el=>{
-   const value=saved[el.dataset.id]?.corrections?.[el.dataset.correction];
-   el.value=value===0||value===1?String(value):'';
-   el.onchange=()=>{
-   const all=getResponses(),r=all[el.dataset.id];if(!r)return;
-   r.corrections??={};
-   if(el.value==='')delete r.corrections[el.dataset.correction];else r.corrections[el.dataset.correction]=Number(el.value);
-   if(!putResponses(all))alert('No s’ha pogut desar al navegador.');
-   render();
-   };
-  });
- };
- $('correctionlevel').onchange=render;
- $('correctiongroup').onchange=render;
-};
+ const esc=escapeHtml;
+ $('adminmain').innerHTML=`<h2>Correcció de proves</h2><div class="correction-filters" style="flex-wrap:wrap"><select id="clang" aria-label="Llengua"><option>Català</option></select><select id="clevel" aria-label="Nivell"><option value="">Nivell</option>${['2P','3P','4P','5P','6P'].map(v=>`<option>${v}</option>`).join('')}</select><select id="cgroup" aria-label="Grup"><option value="">Grup</option><option>A</option><option>B</option></select><select id="cmodel" aria-label="Prova"></select><select id="creading" aria-label="Lectura"></select><select id="cquestion" aria-label="Pregunta"></select></div><div id="cstatus" role="status"></div><div id="correctionlist"></div>`;
+ const opts=(id,label,items)=>{$(id).innerHTML=`<option value="">${label}</option>`+items.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('');$(id).disabled=!items.length};
+ const complete=r=>responseQuestions(r).length>0&&responseQuestions(r).filter(q=>q.type==='open').every(q=>[0,1].includes(r.corrections?.[q.key]));
+ const found=()=>Object.entries(getResponses()).flatMap(([id,r])=>{const p=pupils.find(p=>id.startsWith(p[0]+'_'));return p&&p[5]===$('clevel').value&&p[6]===$('cgroup').value&&!r.confirmedAt&&PCLEC_MODELS[r.model||'149389']?[{id,r,p,model:r.model||'149389'}]:[]});
+ const pending=(r,q)=>q.type==='open'&&![0,1].includes(r.corrections?.[q.key]);
+ const models=()=>{ $('correctionlist').innerHTML='';opts('creading','Lectura',[]);opts('cquestion','Pregunta',[]);const rows=found();opts('cmodel','Prova',[...new Set(rows.map(x=>x.model))].map(id=>[id,PCLEC_MODELS[id].name]));if($('clevel').value&&$('cgroup').value&&!rows.length)$('correctionlist').textContent='No hi ha proves pendents de correcció per a aquest nivell i grup.';};
+ const readings=()=>{ $('correctionlist').innerHTML='';opts('cquestion','Pregunta',[]);const id=$('cmodel').value,rows=found().filter(x=>x.model===id),m=PCLEC_MODELS[id];opts('creading','Lectura',(m?.readings||[]).flatMap((l,i)=>l.questions.some(q=>rows.some(x=>pending(x.r,q)))?[[String(i),l.title]]:[]));if(rows.length&&rows.every(x=>complete(x.r))){$('correctionlist').innerHTML='<button id="cfinal">CONFIRMAR CORRECCIONS PENDENTS</button>';$('cfinal').onclick=()=>{const all=getResponses();rows.forEach(x=>{if(all[x.id]&&complete(all[x.id]))all[x.id].confirmedAt=new Date().toISOString()});if(putResponses(all)){models();$('cstatus').textContent='Correccions confirmades.'}else $('cstatus').textContent='No s’han pogut desar les correccions.'}}};
+ const questions=()=>{ $('correctionlist').innerHTML='';const id=$('cmodel').value,i=$('creading').value,rows=found().filter(x=>x.model===id),l=i===''?null:PCLEC_MODELS[id]?.readings[Number(i)];opts('cquestion','Pregunta',(l?.questions||[]).filter(q=>rows.some(x=>pending(x.r,q))).map(q=>[q.key,q.title]));};
+ const table=()=>{const id=$('cmodel').value,i=$('creading').value,key=$('cquestion').value,q=PCLEC_MODELS[id]?.readings[Number(i)]?.questions.find(q=>q.key===key);if(!q){$('correctionlist').innerHTML='';return}const rows=found().filter(x=>x.model===id&&pending(x.r,q)).sort((a,b)=>a.p[2].localeCompare(b.p[2],'ca'));$('correctionlist').innerHTML=`<h3>${esc(q.title)}</h3><p class="hint"><strong>Orientació de correcció:</strong> ${esc(q.reference||'')}</p><table class="resultstable"><thead><tr>${['ID','Nom','Cognoms','Usuari','Aplicació','Resposta','És correcte?'].map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((x,n)=>`<tr>${[x.p[0],x.p[1],x.p[2],x.p[3],x.r.application,x.r.answers?.[key]||'Sense resposta'].map(v=>`<td>${esc(v)}</td>`).join('')}<td><select id="cmark${n}" aria-label="Correcció ${esc(x.p[1])}"><option value="">—</option><option value="1">Sí</option><option value="0">No</option></select></td></tr>`).join('')}</tbody></table><div class="correction-actions"><button id="csave" disabled>CONFIRMAR</button></div>`;const marks=rows.map((_,n)=>$('cmark'+n));marks.forEach(el=>el.onchange=()=>{$('csave').disabled=marks.some(el=>el.value==='')});$('csave').onclick=()=>{if(marks.some(el=>el.value===''))return;const all=getResponses();if(rows.some(x=>!all[x.id]||all[x.id].confirmedAt||!pending(all[x.id],q))){$('cstatus').textContent='Les dades han canviat. Torna a seleccionar la prova.';models();return}rows.forEach((x,n)=>{const r=all[x.id];r.corrections??={};r.corrections[key]=Number(marks[n].value);if(complete(r))r.confirmedAt=new Date().toISOString()});if(!putResponses(all)){$('cstatus').textContent='No s’han pogut desar les correccions.';return}models();$('cstatus').textContent='Correcció confirmada i desada correctament.'};};
+ $('clevel').onchange=$('cgroup').onchange=()=>{$('cstatus').textContent='';models()};$('cmodel').onchange=readings;$('creading').onchange=questions;$('cquestion').onchange=table;models();
+}
 function showResults(){
  const processes=['Informatiu','Inferencial','Comprensió global','Avaluació del text'];
  const scoreColor=v=>v<50?'#E57373':v<60?'#F4D35E':v<=90?'#82BCE8':'#72BE87';
