@@ -75,31 +75,33 @@ function showSection(index){
   if(index===3){showCorrections();return}
   if(index===4){showResults();return}
  if(index!==0){$('adminmain').innerHTML='<h2>'+name+'</h2><div class="emptysection"><p>Apartat en construcció. Reproduirem la pantalla original i les seves funcions.</p><p class="demolabel">Entorn de demostració: no es desen dades reals.</p></div>';return}
- $('adminmain').innerHTML=`<h2>Gestió d'usuaris</h2><div class="filters"><select id="kind"><option>Alumnat</option><option>Professorat</option></select><select id="gender"><option value="">Gènere</option><option value="F">F</option><option value="M">M</option></select><select id="level"><option value="">Nivell</option><option>2P</option><option>3P</option><option>4P</option><option>5P</option><option>6P</option></select><select id="group"><option value="">Grup</option><option>A</option><option>B</option></select><input id="search" placeholder="Cercar..." aria-label="Cercar alumnat"></div><div class="actions"><select id="bulk"><option value="">Accions massives</option><option value="password">Canviar contrasenya</option><option value="disable">Baixa</option></select><button id="apply" disabled>APLICA</button></div><p class="demolabel">Dades completament fictícies · Funcions massives desactivades en aquesta demostració.</p><div class="tablewrap"><table class="studenttable"><thead><tr><th><input type="checkbox" id="all" aria-label="Seleccionar tots"></th><th>ID</th><th>Nom</th><th>Cognoms</th><th>Usuari</th><th>Gènere</th><th>Nivell</th><th>Grup</th><th>Tipografia</th><th></th></tr></thead><tbody id="studentrows"></tbody></table></div>`;
-  // L'edició és local, només amb alumnes ficticis; es conserva entre recàrregues.
-  let editing=null;
-  const options=(values,selected)=>values.map(v=>`<option value="${escapeHtml(v)}" ${v===selected?'selected':''}>${escapeHtml(v)}</option>`).join('');
-  const render=()=>{
-   const q=$('search').value.toLocaleLowerCase();
-   const matches=pupils.filter(p=>(!$('gender').value||p[4]===$('gender').value)&&(!$('level').value||p[5]===$('level').value)&&(!$('group').value||p[6]===$('group').value)&&p.join(' ').toLocaleLowerCase().includes(q));
-   $('studentrows').innerHTML=matches.map(p=>{
-    const edit=editing===p[0],typ=p[7]||'Estàndard';
-    if(edit)return `<tr class="editrow" data-row="${escapeHtml(p[0])}"><td><button class="cancelrow" data-cancel="${escapeHtml(p[0])}" aria-label="Cancel·lar edició">✖</button></td><td>${escapeHtml(p[0])}</td><td><input class="editfield" data-field="1" value="${escapeHtml(p[1])}" aria-label="Nom"></td><td><input class="editfield" data-field="2" value="${escapeHtml(p[2])}" aria-label="Cognoms"></td><td>${escapeHtml(p[3])}</td><td><select class="editselect" data-field="4">${options(['F','M'],p[4])}</select></td><td><select class="editselect" data-field="5">${options(['2P','3P','4P','5P','6P'],p[5])}</select></td><td><select class="editselect" data-field="6">${options(['A','B'],p[6])}</select></td><td><select class="editselect" data-field="7">${options(['Estàndard','Lletra de pal','Lletra expandida'],typ)}</select></td><td class="rowactioncell"><button class="rowaction" data-confirm="${escapeHtml(p[0])}">CONFIRMAR</button></td></tr>`;
-    return `<tr><td><input type="checkbox" aria-label="Seleccionar alumne fictici"></td>${p.slice(0,7).map(v=>'<td>'+escapeHtml(v)+'</td>').join('')}<td>${escapeHtml(typ)}</td><td class="rowactioncell"><button class="rowaction" data-edit="${escapeHtml(p[0])}">EDITAR</button>${activeRole==='admin'?`<button class="rowaction" data-delete="${escapeHtml(p[0])}">ELIMINAR</button>`:''}</td></tr>`;
-   }).join('')||'<tr><td colspan="10">Cap resultat</td></tr>';
-   document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{editing=b.dataset.edit;render()});
-   document.querySelectorAll('[data-cancel]').forEach(b=>b.onclick=()=>{editing=null;render()});
-   document.querySelectorAll('[data-confirm]').forEach(b=>b.onclick=()=>{
-    const p=pupils.find(x=>x[0]===b.dataset.confirm),row=b.closest('tr');if(!p||!row)return;
-    const values={};row.querySelectorAll('[data-field]').forEach(el=>values[el.dataset.field]=el.value.trim());
-    if(!values[1]||!values[2]){alert('El nom i els cognoms són obligatoris.');return}
-    for(const i of [1,2,4,5,6,7])p[i]=values[i];
-    try{localStorage.setItem(savedUsersKey,JSON.stringify(Object.fromEntries(pupils.map(x=>[x[0],x]))))}catch(e){alert('Els canvis només es conservaran fins que tanquis o recarreguis la pàgina.')}
-    editing=null;render();
-   });
-   document.querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>alert('ELIMINAR està desactivat en aquesta demostració per protegir les assignacions i respostes existents.'));
-  };
-  ['gender','level','group','search'].forEach(id=>$(id).addEventListener('input',render));$('all').onchange=e=>document.querySelectorAll('#studentrows input[type=checkbox]').forEach(c=>c.checked=e.target.checked);render();
+ showUsers();
+}
+const rosterKey='pclec_roster_v2';
+let teachers=[['60001','Docent','Demostració','ddemo','docent@example.invalid']];
+let nextUserId=70000;
+try{const r=JSON.parse(localStorage.getItem(rosterKey)||'null');if(r){pupils.splice(0,pupils.length,...r.pupils);teachers=r.teachers;nextUserId=r.nextUserId}}catch(e){}
+function persistRoster(){localStorage.setItem(rosterKey,JSON.stringify({pupils,teachers,nextUserId}))}
+function showUsers(){
+ const admin=activeRole==='admin';let editing=null,creating=false;
+ const esc=escapeHtml, opts=(vs,v)=>vs.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('');
+ $('adminmain').innerHTML=`<h2>Gestió d'usuaris</h2><div class="filters"><select id="kind"><option>Alumnat</option>${admin?'<option>Professorat</option>':''}</select><select id="gender"><option value="">Gènere</option><option>F</option><option>M</option></select><select id="level"><option value="">Nivell</option>${opts(['2P','3P','4P','5P','6P'])}</select><select id="group"><option value="">Grup</option><option>A</option><option>B</option></select><input id="search" placeholder="Cercar..."></div><div class="actions"><select id="bulk"><option>Accions massives</option><option>Baixa</option><option>Canviar contrasenya</option></select><button disabled>APLICA</button>${admin?'<button id="newuser">＋ NOU REGISTRE</button><button id="importusers" disabled title="Pendent del següent pas">IMPORTAR LLISTAT</button>':''}</div><p class="demolabel">Demostració local · Només dades fictícies · Importació i accions massives pendents.</p><div class="tablewrap"><table class="studenttable"><thead id="userheads"></thead><tbody id="studentrows"></tbody></table></div>`;
+ const staff=()=>$('kind').value==='Professorat', source=()=>staff()?teachers:pupils;
+ const fields=()=>staff()?[1,2,4]:[1,2,4,5,6,7];
+ const filtered=()=>source().filter(p=>(staff()||((!$('gender').value||p[4]===$('gender').value)&&(!$('level').value||p[5]===$('level').value)&&(!$('group').value||p[6]===$('group').value)))&&p.join(' ').toLowerCase().includes($('search').value.toLowerCase()));
+ const input=(i,v)=>`<input class="editfield" data-field="${i}" ${staff()&&i===4?'type="email"':''} value="${esc(v||'')}">`;
+ const select=(i,vs,v)=>`<select class="editselect" data-field="${i}">${opts(vs,v)}</select>`;
+ function editrow(p,fresh){return `<tr class="editrow"><td><button class="cancelrow" data-cancel>✖</button></td><td>${esc(p[0]||'')}</td><td>${input(1,p[1])}</td><td>${input(2,p[2])}</td><td>${esc(p[3]||'')}</td>${staff()?`<td>${input(4,p[4])}</td>`:`<td>${select(4,['F','M'],p[4])}</td><td>${select(5,['2P','3P','4P','5P','6P'],p[5]||'3P')}</td><td>${select(6,['A','B'],p[6])}</td><td>${select(7,['Estàndard','Lletra de pal','Lletra expandida'],p[7])}</td>`}<td><button class="rowaction" data-save>${fresh?(staff()?'CREAR':'CREA'):'CONFIRMAR'}</button></td></tr>`}
+ function render(){const isStaff=staff(),list=filtered();['gender','level','group'].forEach(id=>$(id).disabled=isStaff);const heads=['ID','Nom','Cognoms','Usuari',...(isStaff?['E-mail']:['Gènere','Nivell','Grup','Tipografia'])];$('userheads').innerHTML=`<tr><th><input type="checkbox" id="all"></th>${heads.map(h=>`<th>${h}</th>`).join('')}<th><button id="usercsv">EXPORTAR CSV</button></th></tr>`;
+ $('studentrows').innerHTML=(creating?editrow([],true):'')+list.map(p=>editing===p[0]?editrow(p,false):`<tr><td><input type="checkbox"></td>${(isStaff?p.slice(0,5):[...p.slice(0,7),p[7]||'Estàndard']).map(v=>`<td>${esc(v)}</td>`).join('')}<td class="rowactioncell"><button class="rowaction" data-edit="${esc(p[0])}">EDITAR</button>${admin?`<button class="rowaction" data-delete="${esc(p[0])}">ELIMINAR</button>`:''}</td></tr>`).join('');
+ $('all').onchange=e=>document.querySelectorAll('#studentrows input[type=checkbox]').forEach(c=>c.checked=e.target.checked);
+ document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{creating=false;editing=b.dataset.edit;render()});
+ document.querySelectorAll('[data-cancel]').forEach(b=>b.onclick=()=>{editing=null;creating=false;render()});
+ document.querySelectorAll('[data-save]').forEach(b=>b.onclick=()=>{const v={};b.closest('tr').querySelectorAll('[data-field]').forEach(e=>v[e.dataset.field]=e.value.trim());if(!v[1]||!v[2]||(isStaff&&(!v[4]||!b.closest('tr').querySelector('[type=email]').checkValidity()))){alert('Completa el nom, cognoms i, si escau, un correu vàlid.');return}let p=source().find(x=>x[0]===editing);if(creating&&admin){const id=String(nextUserId++);p=[id,'','','demo'+id];source().push(p)}if(!p)return;fields().forEach(i=>p[i]=v[i]);try{persistRoster()}catch(e){alert('No s’ha pogut desar al navegador.')}editing=null;creating=false;render()});
+ document.querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>{if(!admin)return;const id=b.dataset.delete;if(!isStaff&&(assignmentState.has(id)||getResponse(id,1)||getResponse(id,2))){alert('No es pot eliminar un alumne amb proves o resultats.');return}if(!confirm('Eliminar aquest registre fictici?'))return;const arr=source();arr.splice(arr.findIndex(p=>p[0]===id),1);try{persistRoster()}catch(e){alert('No s’ha pogut desar.')}render()});
+ $('usercsv').onclick=()=>{const rows=[heads,...list.map(p=>isStaff?p.slice(0,5):[...p.slice(0,7),p[7]||'Estàndard'])];const u=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(r=>r.map(v=>csvEscape(/^[=+@-]/.test(String(v))?"'"+v:v)).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download='pclec-usuaris-demo.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+ }
+ if(admin)$('newuser').onclick=()=>{editing=null;creating=true;render()};['kind','gender','level','group','search'].forEach(id=>$(id).oninput=()=>{editing=null;creating=false;render()});render();
 }
 
 const tests=[
@@ -182,7 +184,7 @@ function showAssignments(){
  const message=(txt,error=false)=>{$('assignmessage').textContent=txt;$('assignmessage').classList.toggle('error',error)};
  const filtered=()=>pupils.filter(p=>(!$('assignlevel').value||p[5]===$('assignlevel').value)&&(!$('assigngroup').value||p[6]===$('assigngroup').value)&&p.join(' ').toLocaleLowerCase().includes($('assignsearch').value.toLocaleLowerCase()));
  const updateApply=()=>{$('assignapply').disabled=!selected.size||!['assign','second'].includes($('assignaction').value)};
- function render(){visible=filtered();$('assignrows').innerHTML=visible.map(p=>{const a=assignmentState.get(p[0]);return `<tr><td><input type="checkbox" data-student="${p[0]}" ${selected.has(p[0])?'checked':''} aria-label="Seleccionar ${p[1]}"></td><td>${p[0]}</td><td>${p[1]}</td><td>${p[2]}</td><td>${p[3]}</td><td>${p[5]}</td><td>${p[6]}</td><td>${a?a.label:'----'}</td><td>${responseStatus(p[0],1)}</td><td>${responseStatus(p[0],2)}</td><td></td></tr>`}).join('')||'<tr><td colspan="11">Cap alumne coincideix amb els filtres.</td></tr>';
+ function render(){visible=filtered();$('assignrows').innerHTML=visible.map(p=>{const a=assignmentState.get(p[0]);return `<tr><td><input type="checkbox" data-student="${p[0]}" ${selected.has(p[0])?'checked':''} aria-label="Seleccionar ${escapeHtml(p[1])}"></td><td>${p[0]}</td><td>${escapeHtml(p[1])}</td><td>${escapeHtml(p[2])}</td><td>${escapeHtml(p[3])}</td><td>${escapeHtml(p[5])}</td><td>${escapeHtml(p[6])}</td><td>${a?a.label:'----'}</td><td>${responseStatus(p[0],1)}</td><td>${responseStatus(p[0],2)}</td><td></td></tr>`}).join('')||'<tr><td colspan="11">Cap alumne coincideix amb els filtres.</td></tr>';
  document.querySelectorAll('[data-student]').forEach(c=>c.onchange=()=>{if(c.checked)selected.add(c.dataset.student);else selected.delete(c.dataset.student);syncAll();updateApply()});syncAll();updateApply()}
  function syncAll(){const ids=visible.map(p=>p[0]);$('assignall').checked=ids.length>0&&ids.every(id=>selected.has(id));$('assignall').indeterminate=ids.some(id=>selected.has(id))&&!ids.every(id=>selected.has(id))}
  ['assignlevel','assigngroup','assignsearch'].forEach(id=>$(id).addEventListener('input',render));
